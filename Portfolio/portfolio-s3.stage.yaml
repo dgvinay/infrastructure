@@ -1,0 +1,37 @@
+AWSTemplateFormatVersion: 2010-09-09
+Description: Provisioning infrastructure for hosting the staging portfolio website.
+
+Parameters:
+  PortfolioStageCodeBucketName:
+    Type: String
+    Description: Bucket name suffix for staging portfolio website files.
+
+Resources:
+  PortfolioStageBucket:
+    Type: 'AWS::S3::Bucket'
+    Properties:
+      BucketName: !Sub ${AWS::AccountId}-${PortfolioStageCodeBucketName}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      WebsiteConfiguration:
+        IndexDocument: "index.html"
+
+Outputs:
+  PortfolioStageBucketName:
+    Value: !Ref PortfolioStageBucket
+    Description: Name of the bucket that holds staging portfolio code.
+    Export:
+      Name: !Sub ${AWS::StackName}-PortfolioStageBucketName
+  PortfolioStageBucketArn:
+    Value: !GetAtt PortfolioStageBucket.Arn
+    Description: ARN of the bucket that holds staging portfolio code.
+    Export:
+      Name: !Sub ${AWS::StackName}-PortfolioStageBucketArn
+  PortfolioStageBucketDomainName:
+    Value: !GetAtt PortfolioStageBucket.DomainName
+    Description: Domain name of the bucket that holds staging portfolio code.
+    Export:
+      Name: !Sub ${AWS::StackName}-PortfolioStageBucketDomainName

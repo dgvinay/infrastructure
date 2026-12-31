@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: 2010-09-09
+Description: Provisioning infrastructure for the staging portfolio website.
+
+Parameters:
+  PortfolioStageS3BucketStackName:
+    Type: String
+    Description: Stack name for the staging S3 bucket stack.
+  PortfolioStageDistributionName:
+    Type: String
+    Description: Name of the staging distribution origin.
+  DomainCertificateStackName:
+    Type: String
+    Description: Stack name for the shared domain certificate.
+  HostedZoneId:
+    Type: String
+    Description: Hosted zone ID for Route 53.
+  CloudFrontHostedZoneId:
+    Type: String
+    Description: Hosted zone ID for CloudFront.
+
+Resources:
+  PortfolioStageOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: Portfolio-Stage-OAC
+        Description: OAC to serve the staging portfolio website from S3.
+        OriginAccessControlOriginType: s3
+        SigningBehavior: no-override
+        SigningProtocol: sigv4
+
+  PortfolioStageDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Origins:
+          - DomainName:
+              Fn::ImportValue: !Sub ${PortfolioStageS3BucketStackName}-PortfolioStageBucketDomainName
+            Id: !Ref PortfolioStageDistributionName
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+            OriginAccessControlId: !GetAtt PortfolioStageOAC.Id
+        Enabled: true
+        DefaultRootObject: index.html
+        DefaultCacheBehavior:
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          TargetOriginId: !Ref PortfolioStageDistributionName
+          ForwardedValues:
+            QueryString: true
+            Cookies:
+              Forward: all
+          ViewerProtocolPolicy: redirect-to-https
+        PriceClass: PriceClass_100
+        Aliases:
+          - stage.dvinay.in
+        ViewerCertificate:
+          AcmCertificateArn:
+            Fn::ImportValue: !Sub ${DomainCertificateStackName}-CertificateArn
+          MinimumProtocolVersion: TLSv1.2_2021
+          SslSupportMethod: sni-only
+        CustomErrorResponses:
+          - ErrorCachingMinTTL: 60
+            ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+          - ErrorCachingMinTTL: 60
+            ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+
+  PortfolioStageBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket:
+        Fn::ImportValue: !Sub ${PortfolioStageS3BucketStackName}-PortfolioStageBucketName
+      PolicyDocument:
+        Statement:
+          - Action: s3:GetObject
+            Effect: Allow
+            Resource:
+              Fn::Join:
+                - ""
+                - - Fn::ImportValue: !Sub ${PortfolioStageS3BucketStackName}-PortfolioStageBucketArn
+                  - '/*'
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${PortfolioStageDistribution}
+
+  PortfolioStageRoute53Record:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: stage.dvinay.in
+      Type: A
+      AliasTarget:
+        HostedZoneId: !Ref CloudFrontHostedZoneId
+        DNSName: !GetAtt PortfolioStageDistribution.DomainName
